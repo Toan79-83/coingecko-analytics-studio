@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CoinGecko × DataPulse — Solana Analytics &amp; Token Intelligence Studio</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">📊</span>
+        <div>
+          <strong>CoinGecko × DataPulse</strong>
+          <small data-i18n="subtitle">Solana Analytics &amp; Token Intelligence Studio</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a href="../index.html" class="btn btn-ghost btn-sm" data-i18n="backStudio">← Studio Hub</a>
+        <span id="sourceBadge" class="status-pill">SNAPSHOT</span>
+        <button id="langToggleBtn" class="btn btn-ghost btn-sm" type="button">VI / EN</button>
+        <button id="connectWalletBtn" class="btn btn-outline btn-sm" type="button" data-i18n="connectWallet">Connect Wallet</button>
+        <button id="settingsBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="settingsBtn">API Settings</button>
+        <button id="payBtn" class="btn btn-primary btn-sm" type="button" data-i18n="payBtn">Solana Pay / Tip</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-wrap">
+    <!-- Hero & Token / Mint Selector -->
+    <section class="hero-card">
+      <div class="hero-left">
+        <span class="badge-live" data-i18n="trackBadge">Long Tail Hackathon • Analytics, Data &amp; Media with CoinGecko Data</span>
+        <h1 data-i18n="heroTitle">Solana Market Intelligence, Narrative Rotation &amp; Anomaly Radar</h1>
+        <p class="hero-desc" data-i18n="heroDesc">
+          Analyze historical price &amp; volume series from CoinGecko <code>market_chart</code>, detect Z-score anomalies, track Solana sector rotation, and export ready-to-publish SVG embeds, CSV, JSON &amp; Markdown briefings.
+        </p>
+
+        <form id="lookupForm" class="lookup-form">
+          <input
+            id="tokenSearchInput"
+            type="text"
+            placeholder="Paste Solana SPL Mint address or CoinGecko ID (e.g. solana, jupiter-exchange-solana)..."
+            aria-label="Solana token mint address or CoinGecko ID"
+          />
+          <button type="submit" class="btn btn-primary" data-i18n="analyzeBtn">Analyze Token</button>
+        </form>
+
+        <div class="preset-row">
+          <span class="preset-label" data-i18n="quickTokens">Quick tokens:</span>
+          <button type="button" class="chip" data-coin-id="solana">SOL</button>
+          <button type="button" class="chip" data-coin-id="jupiter-exchange-solana">JUP</button>
+          <button type="button" class="chip" data-coin-id="raydium">RAY</button>
+          <button type="button" class="chip" data-coin-id="jito-governance-token">JTO</button>
+          <button type="button" class="chip" data-coin-id="pyth-network">PYTH</button>
+          <button type="button" class="chip" data-coin-id="render-token">RENDER</button>
+          <button type="button" class="chip" data-coin-id="helium">HNT</button>
+          <button type="button" class="chip" data-coin-id="dogwifcoin">WIF</button>
+          <button type="button" class="chip" data-coin-id="bonk">BONK</button>
+        </div>
+        <p id="statusLine" class="status-line" role="status"></p>
+      </div>
+
+      <aside class="wallet-box">
+        <div>
+          <div class="wallet-box-head">
+            <strong data-i18n="activeTokenBox">Active Asset &amp; Data Feed</strong>
+            <span id="walletBadge" class="status-pill" data-i18n="walletDisconnected">Wallet Optional</span>
+          </div>
+          <p id="activeAssetSummary" class="wallet-sub">Loading Solana intelligence...</p>
+          <p id="walletInfo" class="wallet-meta">Recipient: <code>B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy</code></p>
+        </div>
+
+        <div class="timeframe-bar">
+          <span data-i18n="timeframeLabel">Chart Window:</span>
+          <div class="tf-group" role="group" aria-label="Timeframe">
+            <button type="button" class="tf-btn" data-days="7">7D</button>
+            <button type="button" class="tf-btn active" data-days="30">30D</button>
+            <button type="button" class="tf-btn" data-days="90">90D</button>
+          </div>
+        </div>
+
+        <div class="cg-attribution">
+          <span>Data: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API v3</a></span>
+          <button id="refreshAllBtn" class="link-btn" type="button" data-i18n="refreshLive">Refresh Live ↻</button>
+        </div>
+      </aside>
+    </section>
+
+    <!-- KPI Summary Strip -->
+    <section class="kpi-grid" aria-label="Key Token Analytics Metrics">
+      <article class="kpi-card">
+        <small data-i18n="kpiPrice">Current Price / Sector</small>
+        <strong id="kpiPriceVal">—</strong>
+        <span id="kpiPriceSub" class="kpi-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <small data-i18n="kpiReturn">Period Return &amp; SMA-7</small>
+        <strong id="kpiReturnVal">—</strong>
+        <span id="kpiReturnSub" class="kpi-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <small data-i18n="kpiRisk">Max Drawdown &amp; Volatility</small>
+        <strong id="kpiRiskVal">—</strong>
+        <span id="kpiRiskSub" class="kpi-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <small data-i18n="kpiLiquidity">24h Volume / Mcap Turnover</small>
+        <strong id="kpiLiquidityVal">—</strong>
+        <span id="kpiLiquiditySub" class="kpi-sub">—</span>
+      </article>
+    </section>
+
+    <!-- Primary Chart + Insights & Anomalies -->
+    <section class="analytics-grid">
+      <article class="panel chart-panel">
+        <div class="panel-head">
+          <div>
+            <h2 id="chartTitle">SOL • 30D Price, SMA-7 &amp; Volume Intelligence</h2>
+            <p class="panel-sub" data-i18n="chartHint">Hover over the chart to inspect exact timestamp, price, SMA-7, and 24h volume.</p>
+          </div>
+          <div class="media-actions">
+            <button id="downloadSvgBtn" class="btn btn-outline btn-xs" type="button" data-i18n="btnSvg">Download SVG</button>
+            <button id="copyEmbedBtn" class="btn btn-outline btn-xs" type="button" data-i18n="btnEmbed">Copy Embed HTML</button>
+            <button id="exportSeriesCsvBtn" class="btn btn-outline btn-xs" type="button" data-i18n="btnCsv">Series CSV</button>
+          </div>
+        </div>
+
+        <div id="chartStage" class="chart-stage">
+          <div id="dualChartContainer" class="dual-chart-container"></div>
+          <div id="chartTooltip" class="chart-tooltip" hidden></div>
+        </div>
+
+        <div class="export-bar">
+          <span class="export-label" data-i18n="mediaKitLabel">Research &amp; Media Kit:</span>
+          <button id="exportMatrixCsvBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="btnMatrixCsv">Export Ecosystem CSV</button>
+          <button id="exportJsonBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="btnJson">Export JSON Report</button>
+          <button id="copyMdBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="btnMd">Copy Markdown Briefing</button>
+        </div>
+      </article>
+
+      <aside class="side-stack">
+        <article class="panel">
+          <h2 data-i18n="insightsHeading">What the Numbers Mean (Auto Insights)</h2>
+          <ul id="insightsList" class="insights-list"></ul>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head compact">
+            <h2 data-i18n="anomalyHeading">Z-Score Anomaly Radar</h2>
+            <span id="anomalyCountBadge" class="status-pill">0</span>
+          </div>
+          <ul id="anomalyList" class="anomaly-list"></ul>
+        </article>
+      </aside>
+    </section>
+
+    <!-- Solana Narrative Rotation -->
+    <section class="panel narrative-panel">
+      <div class="panel-head">
+        <div>
+          <h2 data-i18n="narrativeHeading">Solana Narrative Rotation (7D Mcap-Weighted Sector Flow)</h2>
+          <p class="panel-sub" data-i18n="narrativeSub">Tracks which Solana sectors are gaining capital share and liquidity velocity.</p>
+        </div>
+      </div>
+
+      <div class="narrative-grid">
+        <div id="sectorRotationSvg" class="sector-svg-wrap"></div>
+        <div id="sectorCards" class="sector-cards"></div>
+      </div>
+    </section>
+
+    <!-- Token Comparison & Intelligence Matrix -->
+    <section class="panel matrix-panel">
+      <div class="panel-head">
+        <div>
+          <h2 data-i18n="matrixHeading">Solana Ecosystem Intelligence Matrix</h2>
+          <p class="panel-sub" data-i18n="matrixSub">Filter by sector or sort metrics. Click any row to load its full historical chart &amp; anomaly breakdown.</p>
+        </div>
+        <div class="matrix-controls">
+          <select id="sectorFilterSelect" aria-label="Filter by sector">
+            <option value="ALL">All Sectors</option>
+          </select>
+          <select id="sortFieldSelect" aria-label="Sort tokens">
+            <option value="marketCapUsd">Sort: Market Cap</option>
+            <option value="change7dPct">Sort: 7D Change %</option>
+            <option value="change24hPct">Sort: 24h Change %</option>
+            <option value="liquidityRatioPct">Sort: Liquidity Ratio %</option>
+            <option value="momentumScore">Sort: Momentum Score</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="market-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th data-i18n="thToken">Token</th>
+              <th data-i18n="thSector">Sector</th>
+              <th data-i18n="thPrice">Price</th>
+              <th data-i18n="th24h">24h</th>
+              <th data-i18n="th7d">7D</th>
+              <th data-i18n="thMcap">Market Cap</th>
+              <th data-i18n="thVol">24h Volume</th>
+              <th data-i18n="thTurnover">Turnover</th>
+              <th data-i18n="thFdv">FDV/Mcap</th>
+              <th data-i18n="thAction">Inspect</th>
+            </tr>
+          </thead>
+          <tbody id="matrixTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>
+      CoinGecko × DataPulse Solana Analytics Studio •
+      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a> •
+      Solana Pay Recipient: <code>B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy</code>
+    </p>
+  </footer>
+
+  <!-- API Settings Modal -->
+  <div id="settingsModal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="settingsModal"></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <button class="modal-close" data-close-modal="settingsModal" type="button" aria-label="Close">✕</button>
+      <h2 id="settingsModalTitle" data-i18n="settingsTitle">CoinGecko API Configuration</h2>
+      <p class="modal-sub" data-i18n="settingsDesc">
+        Optional Demo/Analyst key is stored strictly in your browser <code>localStorage</code> and sent via the <code>x-cg-demo-api-key</code> header. Leave blank to use public endpoints + automatic snapshot fallback.
+      </p>
+      <div class="form-stack">
+        <label>
+          <span data-i18n="cgKeyLabel">CoinGecko Demo API Key (optional)</span>
+          <input id="cgKeyInput" type="password" placeholder="CG-..." autocomplete="off" />
+        </label>
+        <button id="saveSettingsBtn" class="btn btn-primary" type="button" data-i18n="saveBtn">Save &amp; Reload Live Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Solana Pay Checkout Modal -->
+  <div id="payModal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="payModal"></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">
+      <button class="modal-close" data-close-modal="payModal" type="button" aria-label="Close">✕</button>
+      <h2 id="payModalTitle">Solana Pay — DataPulse Pro &amp; Research Tip</h2>
+      <p class="modal-sub" data-i18n="payDesc">
+        Scan with Phantom / Solflare or open the Solana Pay URI directly (supports USDT SPL &amp; native SOL).
+      </p>
+      <div class="pay-controls">
+        <div class="tf-group" role="group" aria-label="Payment Asset">
+          <button type="button" class="asset-btn active" data-pay-asset="USDT">USDT (SPL)</button>
+          <button type="button" class="asset-btn" data-pay-asset="SOL">SOL</button>
+        </div>
+        <label class="amount-label">
+          <span>Amount:</span>
+          <input id="payAmountInput" type="number" min="0.01" step="0.1" value="5" />
+        </label>
+      </div>
+      <div class="pay-box">
+        <div id="payQrFrame" class="qr-box"></div>
+        <div class="pay-meta">
+          <code id="payAddressText">B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy</code>
+          <p id="payUriPreview" class="uri-preview"></p>
+          <div class="pay-btns">
+            <button id="copyAddrBtn" class="btn btn-outline btn-sm" type="button">Copy Address</button>
+            <button id="copyPayUriBtn" class="btn btn-ghost btn-sm" type="button">Copy URI</button>
+            <a id="openSolanaPayLink" href="#" class="btn btn-primary btn-sm">Open Wallet</a>
+          </div>
+          <a href="https://solscan.io/account/B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy" target="_blank" rel="noopener" class="solscan-link">Verify on Solscan ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./qr.js"></script>
+  <script src="./analytics.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
