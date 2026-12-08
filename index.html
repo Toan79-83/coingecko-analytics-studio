@@ -17,7 +17,7 @@
         </div>
       </div>
       <div class="top-actions">
-        <a href="../index.html" class="btn btn-ghost btn-sm" data-i18n="backStudio">← Studio Hub</a>
+        <a href="https://solana-digital-studio-vn.netlify.app/" class="btn btn-ghost btn-sm" data-i18n="backStudio">← Studio Hub</a>
         <span id="sourceBadge" class="status-pill">SNAPSHOT</span>
         <button id="langToggleBtn" class="btn btn-ghost btn-sm" type="button">VI / EN</button>
         <button id="connectWalletBtn" class="btn btn-outline btn-sm" type="button" data-i18n="connectWallet">Connect Wallet</button>
@@ -137,6 +137,7 @@
           <button id="exportMatrixCsvBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="btnMatrixCsv">Export Ecosystem CSV</button>
           <button id="exportJsonBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="btnJson">Export JSON Report</button>
           <button id="copyMdBtn" class="btn btn-ghost btn-xs" type="button" data-i18n="btnMd">Copy Markdown Briefing</button>
+          <button id="copyThreadBtn" class="btn btn-outline btn-xs" type="button" data-i18n="btnThread">Copy X Research Thread</button>
         </div>
       </article>
 
@@ -168,6 +169,20 @@
       <div class="narrative-grid">
         <div id="sectorRotationSvg" class="sector-svg-wrap"></div>
         <div id="sectorCards" class="sector-cards"></div>
+      </div>
+    </section>
+
+    <!-- Cross-Token Pearson Correlation & Relative Alpha vs SOL -->
+    <section class="panel corr-panel">
+      <div class="panel-head">
+        <div>
+          <h2 data-i18n="corrHeading">Pearson Correlation Matrix &amp; Relative Alpha vs SOL</h2>
+          <p id="dexPoolSummaryLine" class="panel-sub" data-i18n="corrSub">Quantifies independent alpha vs SOL beta and inspects live CoinGecko Onchain DEX pool depth.</p>
+        </div>
+      </div>
+      <div class="narrative-grid">
+        <div id="correlationHeatmapWrap" class="sector-svg-wrap"></div>
+        <div id="alphaLeaderboardWrap" class="alpha-stack"></div>
       </div>
     </section>
 

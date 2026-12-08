@@ -13,6 +13,8 @@
     marketsRaw: DP.FALLBACK_MARKETS,
     matrix: [],
     rotation: [],
+    corrResult: null,
+    activeDexReserveUsd: null,
     chartAnalysis: null,
     insights: { en: [], vi: [] },
     sectorFilter: 'ALL',
@@ -49,6 +51,9 @@
       btnMatrixCsv: 'Export Ecosystem CSV',
       btnJson: 'Export JSON Report',
       btnMd: 'Copy Markdown Briefing',
+      btnThread: 'Copy X Research Thread',
+      corrHeading: 'Pearson Correlation Matrix & Relative Alpha vs SOL',
+      corrSub: 'Quantifies independent alpha vs SOL beta and inspects live CoinGecko Onchain DEX pool depth.',
       insightsHeading: 'What the Numbers Mean (Auto Insights)',
       anomalyHeading: 'Z-Score Anomaly Radar',
       narrativeHeading: 'Solana Narrative Rotation (7D Mcap-Weighted Sector Flow)',
@@ -336,7 +341,34 @@
       matrix: state.matrix
     });
 
+    // Compute Cross-Token Pearson Correlation & Alpha vs SOL + Live DEX Reserve
+    const benchIds = ['solana', 'jupiter-exchange-solana', 'raydium', 'pyth-network', 'dogwifcoin'];
+    if (!benchIds.includes(tokenObj.id)) benchIds.push(tokenObj.id);
+    const seriesBySymbol = {};
+    benchIds.forEach((cid) => {
+      const tokMeta = DP.findTokenById(cid) || (cid === tokenObj.id ? tokenObj : { symbol: cid.toUpperCase().slice(0, 6) });
+      const raw = cid === tokenObj.id ? rawChart : DP.generateFallbackMarketChart(cid, state.days);
+      const parsed = DP.parseMarketChart(raw);
+      seriesBySymbol[tokMeta.symbol] = parsed.map((p) => p.price);
+    });
+    state.corrResult = DP.computeCorrelationAndBeta(seriesBySymbol, 'SOL');
+
+    state.activeDexReserveUsd = null;
+    if (tokenObj.mint) {
+      try {
+        const pRes = await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(tokenObj.mint)}/pools?page=1`);
+        if (pRes.ok) {
+          const pJson = await pRes.json();
+          const pools = Array.isArray(pJson.data) ? pJson.data.slice(0, 5) : [];
+          state.activeDexReserveUsd = pools.reduce((sum, p) => sum + Number(p?.attributes?.reserve_in_usd || 0), 0);
+        }
+      } catch (_) {
+        state.activeDexReserveUsd = null;
+      }
+    }
+
     renderAllTokenViews();
+    renderCorrelationSection();
   }
 
   function renderAllTokenViews() {
@@ -454,6 +486,32 @@
     svg.addEventListener('mouseleave', () => {
       tooltip.hidden = true;
     });
+  }
+
+  function renderCorrelationSection() {
+    const heatWrap = document.getElementById('correlationHeatmapWrap');
+    const alphaWrap = document.getElementById('alphaLeaderboardWrap');
+    const dexLine = document.getElementById('dexPoolSummaryLine');
+    if (!heatWrap || !alphaWrap || !state.corrResult) return;
+
+    heatWrap.innerHTML = DP.renderCorrelationHeatmapSVG(state.corrResult);
+    alphaWrap.innerHTML = '';
+    (state.corrResult.alphaLeaderboard || []).forEach((row) => {
+      const div = document.createElement('div');
+      div.className = 'alpha-row';
+      const left = document.createElement('div');
+      left.innerHTML = `<strong>${row.symbol}</strong><small>Beta: ${row.betaToBenchmark} • r(SOL): ${row.corrToBenchmark} • ${row.regime}</small>`;
+      const right = document.createElement('strong');
+      right.className = row.alphaPct >= 0 ? 'pos' : 'neg';
+      right.textContent = `${row.alphaPct >= 0 ? '+' : ''}${row.alphaPct.toFixed(2)}% Alpha`;
+      div.append(left, right);
+      alphaWrap.appendChild(div);
+    });
+    if (dexLine) {
+      dexLine.textContent = state.activeDexReserveUsd !== null
+        ? `Active Token Onchain DEX Reserve (CoinGecko/GeckoTerminal): ${formatUsd(state.activeDexReserveUsd)} • Benchmark: SOL`
+        : 'Quantifies independent alpha vs SOL beta across Solana ecosystem benchmarks.';
+    }
   }
 
   function renderNarrativeSection() {
@@ -685,6 +743,22 @@
       });
       copyText(md, 'Copied Markdown Research Briefing to clipboard!');
     });
+
+    const threadBtn = document.getElementById('copyThreadBtn');
+    if (threadBtn) {
+      threadBtn.addEventListener('click', () => {
+        const alphaRow = state.corrResult && (state.corrResult.alphaLeaderboard || []).find((r) => r.symbol === state.activeToken.symbol);
+        const thread = DP.buildXResearchThread({
+          token: state.activeToken,
+          days: state.days,
+          chartAnalysis: state.chartAnalysis,
+          rotation: state.rotation,
+          alphaRow,
+          dexReserveUsd: state.activeDexReserveUsd
+        });
+        copyText(thread, 'Copied 4-part X Data Story Thread to clipboard!');
+      });
+    }
 
     // Phantom / Solflare Wallet Connect
     document.getElementById('connectWalletBtn').addEventListener('click', async () => {

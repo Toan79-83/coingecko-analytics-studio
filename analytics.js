@@ -1414,6 +1414,151 @@
     return `solana:${recipient}?${params.join('&')}`;
   }
 
+  function _pearson(xs, ys) {
+    const n = Math.min(xs.length, ys.length);
+    if (n < 2) return 0;
+    let mx = 0;
+    let my = 0;
+    for (let i = 0; i < n; i++) {
+      mx += xs[i];
+      my += ys[i];
+    }
+    mx /= n;
+    my /= n;
+    let num = 0;
+    let dx2 = 0;
+    let dy2 = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = xs[i] - mx;
+      const dy = ys[i] - my;
+      num += dx * dy;
+      dx2 += dx * dx;
+      dy2 += dy * dy;
+    }
+    const denom = Math.sqrt(dx2 * dy2);
+    return denom > 0 ? Number((num / denom).toFixed(2)) : 0;
+  }
+
+  function computeCorrelationAndBeta(seriesBySymbol, benchmarkSymbol = 'SOL') {
+    const symbols = Object.keys(seriesBySymbol || {}).filter(
+      (s) => Array.isArray(seriesBySymbol[s]) && seriesBySymbol[s].length >= 3
+    );
+    const returnsBySymbol = {};
+    const totalReturns = {};
+    for (const sym of symbols) {
+      const prices = seriesBySymbol[sym];
+      const rets = [];
+      for (let i = 1; i < prices.length; i++) {
+        const prev = Number(prices[i - 1]);
+        const cur = Number(prices[i]);
+        rets.push(prev > 0 ? (cur - prev) / prev : 0);
+      }
+      returnsBySymbol[sym] = rets;
+      const p0 = Number(prices[0]);
+      const pN = Number(prices[prices.length - 1]);
+      totalReturns[sym] = p0 > 0 ? ((pN - p0) / p0) * 100 : 0;
+    }
+
+    const matrix = symbols.map((rowSym) =>
+      symbols.map((colSym) => {
+        if (rowSym === colSym) return 1;
+        return _pearson(returnsBySymbol[rowSym], returnsBySymbol[colSym]);
+      })
+    );
+
+    const benchSym = returnsBySymbol[benchmarkSymbol] ? benchmarkSymbol : (symbols[0] || benchmarkSymbol);
+    const benchRets = returnsBySymbol[benchSym] || [];
+    const benchTotal = totalReturns[benchSym] || 0;
+    const benchMean = benchRets.length ? benchRets.reduce((a, b) => a + b, 0) / benchRets.length : 0;
+    const benchVar = benchRets.reduce((s, r) => s + Math.pow(r - benchMean, 2), 0);
+
+    const alphaLeaderboard = symbols.map((sym) => {
+      const rets = returnsBySymbol[sym];
+      const n = Math.min(rets.length, benchRets.length);
+      let beta = 1;
+      if (sym !== benchSym && n >= 2 && benchVar > 0) {
+        const rMean = rets.slice(0, n).reduce((a, b) => a + b, 0) / n;
+        let cov = 0;
+        for (let i = 0; i < n; i++) {
+          cov += (rets[i] - rMean) * (benchRets[i] - benchMean);
+        }
+        beta = Number((cov / benchVar).toFixed(2));
+      }
+      const tot = Number(totalReturns[sym].toFixed(2));
+      const alphaPct = Number((tot - beta * benchTotal).toFixed(2));
+      const corrToBench = sym === benchSym ? 1 : _pearson(rets, benchRets);
+      let regime = 'MARKET_BETA';
+      if (sym === benchSym) regime = 'BENCHMARK';
+      else if (alphaPct >= 3) regime = 'TRUE_ALPHA_OUTPERFORMER';
+      else if (corrToBench < 0.35) regime = 'DECORRELATED_HEDGE';
+      else if (alphaPct <= -3) regime = 'LAGGING';
+      return {
+        symbol: sym,
+        totalReturnPct: tot,
+        betaToBenchmark: beta,
+        corrToBenchmark: corrToBench,
+        alphaPct,
+        regime
+      };
+    }).sort((a, b) => b.alphaPct - a.alphaPct);
+
+    return { benchmarkSymbol: benchSym, symbols, matrix, alphaLeaderboard };
+  }
+
+  function renderCorrelationHeatmapSVG(corrResult, opts) {
+    const res = corrResult || { symbols: [], matrix: [] };
+    const syms = res.symbols || [];
+    if (!syms.length) return '';
+    const cell = (opts && opts.cellSize) || 54;
+    const padL = 78;
+    const padT = 38;
+    const w = padL + syms.length * cell + 20;
+    const h = padT + syms.length * cell + 20;
+    const out = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Solana Correlation Matrix Heatmap">`,
+      `<rect width="${w}" height="${h}" rx="12" fill="#070b14"/>`
+    ];
+    syms.forEach((sym, i) => {
+      const cx = padL + i * cell + cell / 2;
+      out.push(`<text x="${cx}" y="24" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="700">${escapeXml(sym)}</text>`);
+      const ry = padT + i * cell + cell / 2 + 4;
+      out.push(`<text x="${padL - 10}" y="${ry}" text-anchor="end" fill="#cbd5e1" font-size="11" font-weight="700">${escapeXml(sym)}</text>`);
+      syms.forEach((_, j) => {
+        const val = Number((res.matrix[i] && res.matrix[i][j]) || 0);
+        const x = padL + j * cell + 2;
+        const y = padT + i * cell + 2;
+        const size = cell - 4;
+        const intensity = Math.min(0.85, Math.max(0.14, Math.abs(val) * 0.78));
+        const fill = val >= 0
+          ? `rgba(20, 241, 149, ${intensity.toFixed(2)})`
+          : `rgba(251, 113, 133, ${intensity.toFixed(2)})`;
+        const textColor = Math.abs(val) > 0.55 ? '#06111e' : '#f1f5f9';
+        out.push(`<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="7" fill="${fill}"/>`);
+        out.push(`<text x="${x + size / 2}" y="${y + size / 2 + 4}" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="700">${val.toFixed(2)}</text>`);
+      });
+    });
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  function buildXResearchThread(opts) {
+    const o = opts || {};
+    const t = o.token || { symbol: 'SOL', name: 'Solana' };
+    const days = o.days || 30;
+    const a = o.chartAnalysis || { totalReturnPct: 0, maxDrawdownPct: 0, annualizedVolatilityPct: 0, liquidityRatioPct: 0, anomalies: [] };
+    const alpha = o.alphaRow;
+    const lpUsd = o.dexReserveUsd ? `$${Math.round(o.dexReserveUsd).toLocaleString('en-US')}` : 'N/A';
+    const posts = [
+      `1/4 🧵 ${t.name} ($${t.symbol}) ${days}D Solana Intelligence Thread via @coingecko DataPulse:\n• Return: ${a.totalReturnPct >= 0 ? '+' : ''}${Number(a.totalReturnPct || 0).toFixed(2)}%\n• Max Drawdown: -${Number(a.maxDrawdownPct || 0).toFixed(2)}%\n• Ann. Volatility: ${Number(a.annualizedVolatilityPct || 0).toFixed(1)}%`,
+      `2/4 Liquidity & Onchain DEX Depth:\n• 24h Turnover: ${Number(a.liquidityRatioPct || 0).toFixed(2)}% of Mcap\n• Top Solana DEX Pool Reserve: ${lpUsd}\n• Z-Score Anomalies (${days}D): ${(a.anomalies || []).length}`,
+      alpha
+        ? `3/4 Relative Strength vs $SOL:\n• Beta to SOL: ${alpha.betaToBenchmark}\n• Correlation: ${alpha.corrToBenchmark}\n• Net Alpha: ${alpha.alphaPct >= 0 ? '+' : ''}${alpha.alphaPct}% (${alpha.regime})`
+        : `3/4 Market Regime:\n• Trend vs SMA-7: ${a.smaPosition || 'N/A'}\n• Return / Vol Score: ${Number(a.returnToVolatility || 0).toFixed(2)}`,
+      `4/4 Explore live interactive charts, Pearson correlation matrix & embeddable SVGs:\nhttps://solana-digital-studio-vn.netlify.app/coingecko-analytics-studio/\nPowered by @coingecko API`
+    ];
+    return posts.join('\n\n');
+  }
+
   return {
     SOLANA_PAY_RECIPIENT,
     USDT_SPL_MINT,
@@ -1436,6 +1581,9 @@
     enrichTokenMatrix,
     computeNarrativeRotation,
     generateResearchInsights,
+    computeCorrelationAndBeta,
+    renderCorrelationHeatmapSVG,
+    buildXResearchThread,
     renderDualChartSVG,
     renderSectorRotationSVG,
     formatSeriesCSV,

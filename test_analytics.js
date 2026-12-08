@@ -237,6 +237,29 @@ test('Solana Pay URI builder & pure-JS QR SVG generation', () => {
   assert.ok(qrSvg.startsWith('<svg ') && qrSvg.includes('<rect'));
 });
 
+test('computeCorrelationAndBeta, heatmap SVG & X research thread generate grounded quant insights', () => {
+  const corr = DP.computeCorrelationAndBeta({
+    SOL: [100, 102, 104, 103, 106],
+    JUP: [1.0, 1.04, 1.09, 1.07, 1.15],
+    HEDGE: [2.0, 1.98, 1.95, 1.99, 1.94]
+  }, 'SOL');
+  assert.deepStrictEqual(corr.symbols, ['SOL', 'JUP', 'HEDGE']);
+  assert.strictEqual(corr.matrix[0][0], 1);
+  assert.ok(corr.matrix[0][1] > 0.5, 'JUP should positively correlate with SOL');
+  assert.ok(corr.matrix[0][2] < 0, 'HEDGE should negatively correlate with SOL');
+  const svg = DP.renderCorrelationHeatmapSVG(corr);
+  assert.ok(svg.includes('<svg') && svg.includes('JUP') && svg.includes('HEDGE'));
+
+  const thread = DP.buildXResearchThread({
+    token: DP.findTokenById('jupiter-exchange-solana'),
+    days: 30,
+    chartAnalysis: DP.analyzeMarketChart(DP.generateFallbackMarketChart('jupiter-exchange-solana', 30), { days: 30 }),
+    alphaRow: corr.alphaLeaderboard.find((r) => r.symbol === 'JUP'),
+    dexReserveUsd: 14500000
+  });
+  assert.ok(thread.includes('1/4') && thread.includes('4/4') && thread.includes('Beta to SOL'));
+});
+
 test('index.html has zero external CDN scripts/stylesheets and loads local modules', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   assert.ok(!/<script[^>]+src=["']https?:\/\//i.test(html), 'Found external CDN script in index.html');
