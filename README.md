@@ -19,11 +19,11 @@
    - Automatically flags statistical volume surges and extreme price moves with exact dates and Z-score magnitudes.
 3. **Solana Narrative Rotation, Live Cross-Token Pearson Correlation & Risk-Parity Allocation:**
    - Aggregates Solana ecosystem tokens into core sectors (*Layer 1 / Core*, *DeFi / DEX*, *Liquid Staking*, *Oracle & Infra*, *DePIN*, *Meme & Community*) using market-cap-weighted 7D performance, capital share %, and sector leaders.
-   - Fetches cached live CoinGecko `/market_chart` series across ecosystem benchmarks (with live vs fallback badge transparency) to compute an embeddable **Pearson Correlation Matrix ($r$) SVG Heatmap**, **Relative Alpha vs SOL Beta** leaderboard, and **Inverse-Volatility Risk-Parity Portfolio Weights**, alongside CoinGecko Onchain DEX pool reserves and 1-click **Copy X Research Thread**.
+   - Fetches cached live CoinGecko `/market_chart` series across ecosystem benchmarks (with live vs fallback badge transparency) to compute an embeddable **Pearson Correlation Matrix ($r$) SVG Heatmap**, **Base-100 Indexed Performance Race SVG**, **Relative Alpha vs SOL Beta**, **Inverse-Volatility Risk-Parity Portfolio Weights**, and a **$1,000 Quantitative Strategy Backtester** (Risk-Parity vs Equal-Weight vs SOL), alongside CoinGecko Onchain DEX pool reserves and 1-click **Copy X Research Thread**.
 4. **"What the Numbers Mean" Auto Insights (EN / VI):**
    - Generates plain-language research takeaways grounded directly in the computed time-series and sector-rotation metrics.
 5. **Media & Research Export Kit:**
-   - **Download SVG** & **Download PNG (1760×760)** high-resolution chart export directly in browser
+   - **Download SVG** & **Download Branded PNG Card (1760×900)** with embedded KPI strip & CoinGecko attribution directly in browser
    - **Copy Embed HTML** widget snippet (self-contained `<figure>` + `<svg>` + CoinGecko attribution for blogs/newsletters)
    - **Export Series CSV** & **Export Ecosystem Matrix CSV**
    - **Export JSON Report** & **Copy Markdown Briefing**

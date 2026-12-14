@@ -265,6 +265,14 @@ test('computeCorrelationAndBeta, heatmap SVG & X research thread generate ground
     dexReserveUsd: 14500000
   });
   assert.ok(thread.includes('1/4') && thread.includes('4/4') && thread.includes('Beta to SOL'));
+
+  const raceSvg = DP.renderNormalizedRaceSVG({ SOL: [100, 102, 104, 103, 106], JUP: [1.0, 1.04, 1.09, 1.07, 1.15] });
+  assert.ok(raceSvg.includes('<svg') && raceSvg.includes('BASE-100') && raceSvg.includes('SOL') && raceSvg.includes('JUP'));
+
+  const bt = DP.computePortfolioBacktest({ SOL: [100, 102, 104, 103, 106], JUP: [1.0, 1.04, 1.09, 1.07, 1.15] }, rp, 1000);
+  assert.strictEqual(bt.strategies.length, 3);
+  assert.ok(bt.strategies.every((s) => s.finalUsd > 1000 && s.sharpeRatio > 0));
+  assert.ok(bt.winner);
 });
 
 test('index.html has zero external CDN scripts/stylesheets and loads local modules', () => {

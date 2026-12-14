@@ -556,3 +556,24 @@ code {
   font-size: 11px;
   color: #e2e8f0;
 }
+
+.bt-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.bt-card.winner {
+  border-color: rgba(20, 241, 149, 0.55);
+  background: rgba(16, 185, 129, 0.08);
+}
+.bt-card small {
+  display: block;
+  color: #94a3b8;
+  font-size: 11px;
+  margin-top: 2px;
+}

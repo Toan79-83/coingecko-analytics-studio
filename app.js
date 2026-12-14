@@ -378,8 +378,10 @@
     });
     state.corrLiveCount = liveBench;
     state.corrTotalCount = benchResults.length;
+    state.corrSeriesBySymbol = seriesBySymbol;
     state.corrResult = DP.computeCorrelationAndBeta(seriesBySymbol, 'SOL');
     state.riskParity = DP.computeRiskParityWeights(state.corrResult);
+    state.backtestResult = DP.computePortfolioBacktest(seriesBySymbol, state.riskParity, 1000);
 
     state.activeDexReserveUsd = null;
     if (tokenObj.mint) {
@@ -574,6 +576,28 @@
       rpCard.append(head, pills);
       alphaWrap.appendChild(rpCard);
     }
+
+    const raceWrap = document.getElementById('raceChartWrap');
+    const btGrid = document.getElementById('backtestGrid');
+    const btBadge = document.getElementById('backtestWinnerBadge');
+    if (raceWrap && state.corrSeriesBySymbol) {
+      raceWrap.innerHTML = DP.renderNormalizedRaceSVG(state.corrSeriesBySymbol, { width: 640, height: 290 });
+    }
+    if (btGrid && state.backtestResult && Array.isArray(state.backtestResult.strategies)) {
+      btGrid.innerHTML = '';
+      if (btBadge && state.backtestResult.winner) {
+        btBadge.textContent = `BEST SHARPE: ${state.backtestResult.winner.toUpperCase()}`;
+      }
+      state.backtestResult.strategies.forEach((st) => {
+        const card = document.createElement('div');
+        card.className = `bt-card${st.name === state.backtestResult.winner ? ' winner' : ''}`;
+        const cls = st.returnPct >= 0 ? 'pos' : 'neg';
+        card.innerHTML =
+          `<div><strong>${st.name}</strong><small>Max DD: -${st.maxDrawdownPct}% • Ann. Vol: ${st.annualizedVolPct}% • Return/Vol: ${st.sharpeRatio}</small></div>` +
+          `<div style="text-align:right"><strong class="${cls}">$${st.finalUsd.toLocaleString('en-US')}</strong><small class="${cls}">${st.returnPct >= 0 ? '+' : ''}${st.returnPct}% ($1,000 base)</small></div>`;
+        btGrid.appendChild(card);
+      });
+    }
   }
 
   function renderNarrativeSection() {
@@ -767,23 +791,40 @@
         img.onload = () => {
           const canvas = document.createElement('canvas');
           canvas.width = 1760;
-          canvas.height = 760;
+          canvas.height = 900;
           const ctx = canvas.getContext('2d');
           ctx.fillStyle = '#070b14';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          // Publication header & KPI strip for media sharing
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, canvas.width, 96);
+          ctx.fillStyle = '#14f195';
+          ctx.font = 'bold 20px system-ui, sans-serif';
+          ctx.fillText('COINGECKO × DATAPULSE • SOLANA INTELLIGENCE', 36, 38);
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 28px system-ui, sans-serif';
+          const a = state.chartAnalysis;
+          ctx.fillText(
+            `${state.activeToken.name} (${state.activeToken.symbol}) • ${state.days}D  |  ${formatUsd(a.endPrice)}  |  Return: ${formatPct(a.totalReturnPct)}  |  Max DD: -${a.maxDrawdownPct.toFixed(2)}%`,
+            36,
+            76
+          );
+          ctx.drawImage(img, 0, 102, 1760, 760);
+          ctx.fillStyle = '#64748b';
+          ctx.font = '16px system-ui, sans-serif';
+          ctx.fillText('Powered by CoinGecko API v3 • solana-digital-studio-vn.netlify.app/coingecko-analytics-studio/', 36, 882);
           URL.revokeObjectURL(url);
           canvas.toBlob((blob) => {
             if (!blob) return;
             const dlUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = dlUrl;
-            a.download = `${state.activeToken.symbol.toLowerCase()}-${state.days}d-datapulse.png`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
+            const aEl = document.createElement('a');
+            aEl.href = dlUrl;
+            aEl.download = `${state.activeToken.symbol.toLowerCase()}-${state.days}d-datapulse-card.png`;
+            document.body.appendChild(aEl);
+            aEl.click();
+            aEl.remove();
             setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
-            setStatus(`Exported high-res ${state.activeToken.symbol} PNG (1760x760).`);
+            setStatus(`Exported publication-ready ${state.activeToken.symbol} PNG card (1760x900).`);
           }, 'image/png');
         };
         img.onerror = () => {

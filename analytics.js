@@ -1600,6 +1600,145 @@
     return out.join('');
   }
 
+  /**
+   * Render Base-100 Indexed Multi-Asset Performance Race SVG from price series map.
+   */
+  function renderNormalizedRaceSVG(seriesBySymbol, opts) {
+    const o = opts || {};
+    const width = Number(o.width || 660);
+    const height = Number(o.height || 300);
+    const syms = Object.keys(seriesBySymbol || {}).filter(
+      (s) => Array.isArray(seriesBySymbol[s]) && seriesBySymbol[s].length >= 2 && Number(seriesBySymbol[s][0]) > 0
+    );
+    if (!syms.length) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="12" fill="#0b1220"/><text x="24" y="42" fill="#94a3b8" font-size="13">Insufficient series data for Base-100 race.</text></svg>`;
+    }
+
+    const palette = ['#14f195', '#38bdf8', '#a855f7', '#f59e0b', '#fb7185', '#e2e8f0'];
+    const padL = 48;
+    const padR = 92;
+    const padT = 34;
+    const padB = 34;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+
+    const minLen = Math.min(...syms.map((s) => seriesBySymbol[s].length));
+    const indexedBySym = {};
+    let yMin = 100;
+    let yMax = 100;
+    syms.forEach((s) => {
+      const base = Number(seriesBySymbol[s][0]);
+      const arr = [];
+      for (let i = 0; i < minLen; i++) {
+        const idxVal = (Number(seriesBySymbol[s][i]) / base) * 100;
+        arr.push(idxVal);
+        if (idxVal < yMin) yMin = idxVal;
+        if (idxVal > yMax) yMax = idxVal;
+      }
+      indexedBySym[s] = arr;
+    });
+
+    const span = Math.max(5, yMax - yMin);
+    const vMin = yMin - span * 0.08;
+    const vMax = yMax + span * 0.08;
+    const toX = (i) => padL + (minLen > 1 ? (i / (minLen - 1)) * plotW : plotW / 2);
+    const toY = (v) => padT + ((vMax - v) / (vMax - vMin)) * plotH;
+
+    const out = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`,
+      `<rect width="${width}" height="${height}" rx="12" fill="#0b1220"/>`,
+      `<text x="${padL}" y="20" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="12" font-weight="700">BASE-100 INDEXED PERFORMANCE RACE (${minLen} POINTS)</text>`
+    ];
+
+    const y100 = toY(100);
+    out.push(`<line x1="${padL}" y1="${y100.toFixed(1)}" x2="${padL + plotW}" y2="${y100.toFixed(1)}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="4 4"/>`);
+    out.push(`<text x="8" y="${(y100 + 4).toFixed(1)}" fill="#64748b" font-size="10">100</text>`);
+
+    syms.forEach((sym, sIdx) => {
+      const color = palette[sIdx % palette.length];
+      const arr = indexedBySym[sym];
+      const pts = arr.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ');
+      const endVal = arr[arr.length - 1];
+      const retPct = endVal - 100;
+      const endY = Math.max(padT + 10, Math.min(height - padB - 4, toY(endVal)));
+      out.push(`<polyline fill="none" stroke="${color}" stroke-width="2.2" points="${pts}"/>`);
+      out.push(`<text x="${padL + plotW + 6}" y="${(endY + 4).toFixed(1)}" fill="${color}" font-family="system-ui,sans-serif" font-size="11" font-weight="700">${sym} ${retPct >= 0 ? '+' : ''}${retPct.toFixed(1)}%</text>`);
+    });
+
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  /**
+   * Simulate $1,000 backtest across Risk-Parity, Equal-Weight, and 100% SOL Benchmark.
+   */
+  function computePortfolioBacktest(seriesBySymbol, riskParity, initialUsd = 1000) {
+    const syms = Object.keys(seriesBySymbol || {}).filter(
+      (s) => Array.isArray(seriesBySymbol[s]) && seriesBySymbol[s].length >= 3 && Number(seriesBySymbol[s][0]) > 0
+    );
+    if (!syms.length) return { initialUsd, strategies: [], winner: null };
+
+    const minLen = Math.min(...syms.map((s) => seriesBySymbol[s].length));
+    const rpMap = new Map(((riskParity && riskParity.weights) || []).map((w) => [w.symbol, Number(w.weightPct) / 100]));
+
+    function evalWeights(label, weightFn) {
+      let equity = [initialUsd];
+      const rets = [];
+      let totalW = 0;
+      const wBySym = {};
+      syms.forEach((s) => {
+        const w = Math.max(0, Number(weightFn(s) || 0));
+        wBySym[s] = w;
+        totalW += w;
+      });
+      if (totalW <= 0) {
+        syms.forEach((s) => { wBySym[s] = 1 / syms.length; });
+        totalW = 1;
+      }
+      for (let i = 1; i < minLen; i++) {
+        let stepRet = 0;
+        syms.forEach((s) => {
+          const prev = Number(seriesBySymbol[s][i - 1]);
+          const cur = Number(seriesBySymbol[s][i]);
+          const r = prev > 0 ? (cur - prev) / prev : 0;
+          stepRet += (wBySym[s] / totalW) * r;
+        });
+        rets.push(stepRet);
+        equity.push(equity[equity.length - 1] * (1 + stepRet));
+      }
+      let peak = equity[0];
+      let maxDd = 0;
+      equity.forEach((v) => {
+        if (v > peak) peak = v;
+        const dd = peak > 0 ? ((peak - v) / peak) * 100 : 0;
+        if (dd > maxDd) maxDd = dd;
+      });
+      const meanR = rets.length ? rets.reduce((a, b) => a + b, 0) / rets.length : 0;
+      const varR = rets.length > 1 ? rets.reduce((acc, r) => acc + Math.pow(r - meanR, 2), 0) / (rets.length - 1) : 0;
+      const annVolPct = Math.sqrt(Math.max(varR, 0)) * Math.sqrt(365) * 100;
+      const finalUsd = equity[equity.length - 1];
+      const returnPct = ((finalUsd - initialUsd) / initialUsd) * 100;
+      const sharpeRatio = annVolPct > 0.1 ? Number((returnPct / annVolPct).toFixed(2)) : 0;
+      return {
+        name: label,
+        finalUsd: Number(finalUsd.toFixed(2)),
+        returnPct: Number(returnPct.toFixed(2)),
+        maxDrawdownPct: Number(maxDd.toFixed(2)),
+        annualizedVolPct: Number(annVolPct.toFixed(2)),
+        sharpeRatio
+      };
+    }
+
+    const eqW = 1 / syms.length;
+    const strategies = [
+      evalWeights('Risk-Parity Basket', (s) => (rpMap.has(s) ? rpMap.get(s) : eqW)),
+      evalWeights('Equal-Weight Basket', () => eqW),
+      evalWeights('100% SOL Benchmark', (s) => (s === 'SOL' ? 1 : 0))
+    ];
+    const sorted = [...strategies].sort((a, b) => b.sharpeRatio - a.sharpeRatio || b.finalUsd - a.finalUsd);
+    return { initialUsd, strategies, winner: sorted[0] ? sorted[0].name : null };
+  }
+
   function buildXResearchThread(opts) {
     const o = opts || {};
     const t = o.token || { symbol: 'SOL', name: 'Solana' };
@@ -1643,6 +1782,8 @@
     computeCorrelationAndBeta,
     computeRiskParityWeights,
     renderCorrelationHeatmapSVG,
+    renderNormalizedRaceSVG,
+    computePortfolioBacktest,
     buildXResearchThread,
     renderDualChartSVG,
     renderSectorRotationSVG,
