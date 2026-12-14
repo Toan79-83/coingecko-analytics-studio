@@ -598,6 +598,10 @@
         btGrid.appendChild(card);
       });
     }
+    const scatterWrap = document.getElementById('riskReturnScatterWrap');
+    if (scatterWrap && typeof DP.renderRiskReturnScatterSVG === 'function') {
+      scatterWrap.innerHTML = DP.renderRiskReturnScatterSVG(state.corrResult, { width: 1120, height: 240 });
+    }
   }
 
   function renderNarrativeSection() {
@@ -966,9 +970,40 @@
     });
   }
 
+  async function loadGlobalMacroStrip() {
+    const strip = document.getElementById('globalMacroStrip');
+    if (!strip || typeof DP.parseGlobalMacro !== 'function') return;
+    let parsed = null;
+    try {
+      const res = await fetch('https://api.coingecko.com/api/v3/global', { headers: getCgHeaders() });
+      if (res.ok) parsed = DP.parseGlobalMacro(await res.json());
+    } catch (_) {
+      parsed = null;
+    }
+    if (!parsed) parsed = DP.parseGlobalMacro(null);
+    strip.innerHTML =
+      `<span><strong>CoinGecko Global Crypto (${parsed.isLive ? 'LIVE' : 'SNAPSHOT'}):</strong> Mcap ${formatUsd(parsed.totalMarketCapUsd)} (${formatPct(parsed.marketCapChange24hPct)} 24h)</span>` +
+      `<span>24h Vol: <strong>${formatUsd(parsed.totalVolume24hUsd)}</strong></span>` +
+      `<span>BTC Dom: <strong>${parsed.btcDominancePct}%</strong> • ETH: <strong>${parsed.ethDominancePct}%</strong> • SOL: <strong class="pos">${parsed.solDominancePct}%</strong></span>`;
+  }
+
   document.addEventListener('DOMContentLoaded', async () => {
     wireEvents();
+    const qs = new URLSearchParams(window.location.search);
+    const qDays = Number(qs.get('days'));
+    if ([7, 30, 90].includes(qDays)) {
+      state.days = qDays;
+      document.querySelectorAll('.tf-btn[data-days]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.days) === qDays);
+      });
+    }
+    const qCoin = (qs.get('coin') || '').trim();
+    if (qCoin) {
+      const found = DP.findTokenById(qCoin) || DP.findTokenByMint(qCoin);
+      if (found) state.activeToken = found;
+    }
     applyI18n();
+    loadGlobalMacroStrip();
     await fetchEcosystemMarkets();
     await loadTokenAnalytics(state.activeToken);
   });

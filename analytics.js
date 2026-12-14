@@ -1739,6 +1739,81 @@
     return { initialUsd, strategies, winner: sorted[0] ? sorted[0].name : null };
   }
 
+  /**
+   * Parse CoinGecko /api/v3/global macro dominance & market cap telemetry with graceful fallback.
+   */
+  function parseGlobalMacro(rawGlobal) {
+    const d = (rawGlobal && rawGlobal.data) ? rawGlobal.data : (rawGlobal || {});
+    const mcapPct = d.market_cap_percentage || {};
+    const totalMcapUsd = Number((d.total_market_cap && d.total_market_cap.usd) || 3420000000000);
+    const totalVolUsd = Number((d.total_volume && d.total_volume.usd) || 148000000000);
+    return {
+      isLive: Boolean(rawGlobal && rawGlobal.data && rawGlobal.data.total_market_cap),
+      totalMarketCapUsd: totalMcapUsd,
+      totalVolume24hUsd: totalVolUsd,
+      btcDominancePct: Number(Number(mcapPct.btc || 56.4).toFixed(2)),
+      ethDominancePct: Number(Number(mcapPct.eth || 12.1).toFixed(2)),
+      solDominancePct: Number(Number(mcapPct.sol || 3.4).toFixed(2)),
+      marketCapChange24hPct: Number(Number(d.market_cap_change_percentage_24h_usd || 0).toFixed(2))
+    };
+  }
+
+  /**
+   * Render Efficient-Frontier Risk-Return Scatter SVG (Annualized Vol vs Period Return %).
+   */
+  function renderRiskReturnScatterSVG(corrResult, opts) {
+    const o = opts || {};
+    const width = Number(o.width || 1120);
+    const height = Number(o.height || 240);
+    const rows = (corrResult && Array.isArray(corrResult.alphaLeaderboard)) ? corrResult.alphaLeaderboard : [];
+    if (!rows.length) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="12" fill="#0b1220"/><text x="24" y="42" fill="#94a3b8" font-size="13">Risk-Return scatter unavailable.</text></svg>`;
+    }
+
+    const vols = rows.map((r) => Number(r.volatilityPct || 35));
+    const rets = rows.map((r) => Number(r.totalReturnPct || 0));
+    const minX = Math.max(0, Math.min(...vols) - 8);
+    const maxX = Math.max(minX + 20, Math.max(...vols) + 8);
+    const minY = Math.min(-5, Math.min(...rets) - 4);
+    const maxY = Math.max(5, Math.max(...rets) + 4);
+
+    const padL = 62;
+    const padR = 36;
+    const padT = 36;
+    const padB = 34;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const toX = (v) => padL + ((v - minX) / (maxX - minX)) * plotW;
+    const toY = (y) => padT + ((maxY - y) / (maxY - minY)) * plotH;
+    const yZero = toY(0);
+
+    const out = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`,
+      `<rect width="${width}" height="${height}" rx="12" fill="#0b1220"/>`,
+      `<text x="${padL}" y="22" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="12" font-weight="700">EFFICIENT FRONTIER SCATTER: PERIOD RETURN (%) VS ANNUALIZED VOLATILITY (%)</text>`,
+      `<line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${padL + plotW}" y2="${yZero.toFixed(1)}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="4 4"/>`,
+      `<text x="12" y="${(yZero + 4).toFixed(1)}" fill="#64748b" font-size="10">0%</text>`,
+      `<text x="${padL + plotW - 110}" y="${height - 10}" fill="#64748b" font-size="10">Ann. Volatility (%) →</text>`
+    ];
+
+    rows.forEach((r) => {
+      const x = toX(Number(r.volatilityPct || 35));
+      const y = toY(Number(r.totalReturnPct || 0));
+      const color = r.regime === 'TRUE_ALPHA_OUTPERFORMER'
+        ? '#14f195'
+        : r.regime === 'DECORRELATED_HEDGE'
+        ? '#38bdf8'
+        : r.regime === 'BENCHMARK'
+        ? '#f59e0b'
+        : '#94a3b8';
+      out.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="${color}" stroke="#070b14" stroke-width="2"/>`);
+      out.push(`<text x="${(x + 10).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11" font-weight="700">${r.symbol} (${r.totalReturnPct >= 0 ? '+' : ''}${r.totalReturnPct}%)</text>`);
+    });
+
+    out.push('</svg>');
+    return out.join('');
+  }
+
   function buildXResearchThread(opts) {
     const o = opts || {};
     const t = o.token || { symbol: 'SOL', name: 'Solana' };
@@ -1784,6 +1859,8 @@
     renderCorrelationHeatmapSVG,
     renderNormalizedRaceSVG,
     computePortfolioBacktest,
+    parseGlobalMacro,
+    renderRiskReturnScatterSVG,
     buildXResearchThread,
     renderDualChartSVG,
     renderSectorRotationSVG,

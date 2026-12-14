@@ -273,6 +273,12 @@ test('computeCorrelationAndBeta, heatmap SVG & X research thread generate ground
   assert.strictEqual(bt.strategies.length, 3);
   assert.ok(bt.strategies.every((s) => s.finalUsd > 1000 && s.sharpeRatio > 0));
   assert.ok(bt.winner);
+
+  const macro = DP.parseGlobalMacro({ data: { total_market_cap: { usd: 3500000000000 }, total_volume: { usd: 120000000000 }, market_cap_percentage: { btc: 55.2, eth: 13.1, sol: 3.8 }, market_cap_change_percentage_24h_usd: 2.5 } });
+  assert.strictEqual(macro.isLive, true);
+  assert.strictEqual(macro.solDominancePct, 3.8);
+  const scatter = DP.renderRiskReturnScatterSVG(corr);
+  assert.ok(scatter.includes('<svg') && scatter.includes('EFFICIENT FRONTIER') && scatter.includes('SOL'));
 });
 
 test('index.html has zero external CDN scripts/stylesheets and loads local modules', () => {
