@@ -4,6 +4,7 @@
   const DP = window.DataPulseAnalytics;
   const DEFAULT_COIN_ID = 'solana';
   const LS_KEY_CG = 'dp_cg_api_key';
+  const chartCache = new Map();
 
   const state = {
     lang: 'en',
@@ -14,6 +15,9 @@
     matrix: [],
     rotation: [],
     corrResult: null,
+    riskParity: null,
+    corrLiveCount: 0,
+    corrTotalCount: 0,
     activeDexReserveUsd: null,
     chartAnalysis: null,
     insights: { en: [], vi: [] },
@@ -45,6 +49,7 @@
       kpiLiquidity: '24h Volume / Mcap Turnover',
       chartHint: 'Hover over the chart to inspect exact timestamp, price, SMA-7, and 24h volume.',
       btnSvg: 'Download SVG',
+      btnPng: 'Download PNG',
       btnEmbed: 'Copy Embed HTML',
       btnCsv: 'Series CSV',
       mediaKitLabel: 'Research & Media Kit:',
@@ -97,6 +102,7 @@
       kpiLiquidity: 'Volume 24h / Vòng Quay Vốn Hóa',
       chartHint: 'Di chuột lên biểu đồ để xem chi tiết ngày, giá, SMA-7 và khối lượng 24h.',
       btnSvg: 'Tải SVG',
+      btnPng: 'Tải PNG (1760×760)',
       btnEmbed: 'Chép Mã Nhúng HTML',
       btnCsv: 'Xuất Series CSV',
       mediaKitLabel: 'Bộ Xuất Báo Cáo & Media:',
@@ -295,6 +301,29 @@
     };
   }
 
+  async function fetchMarketChartCached(coinId, days) {
+    const key = `${coinId}:${days}`;
+    const cached = chartCache.get(key);
+    if (cached && (Date.now() - cached.ts) < 5 * 60 * 1000) {
+      return { raw: cached.raw, isLive: cached.isLive };
+    }
+    const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`;
+    try {
+      const res = await fetch(url, { headers: getCgHeaders() });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!json || !Array.isArray(json.prices) || json.prices.length < 2) {
+        throw new Error('Insufficient market_chart points');
+      }
+      chartCache.set(key, { raw: json, isLive: true, ts: Date.now() });
+      return { raw: json, isLive: true };
+    } catch (_) {
+      const fallback = DP.generateFallbackMarketChart(coinId, days);
+      chartCache.set(key, { raw: fallback, isLive: false, ts: Date.now() });
+      return { raw: fallback, isLive: false };
+    }
+  }
+
   async function loadTokenAnalytics(tokenObj) {
     if (!tokenObj || !tokenObj.id) return;
     state.activeToken = tokenObj;
@@ -303,27 +332,16 @@
       btn.classList.toggle('active', btn.dataset.coinId === tokenObj.id);
     });
 
-    const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(tokenObj.id)}/market_chart?vs_currency=usd&days=${state.days}`;
-    let rawChart = null;
-    let chartMode = state.sourceMode;
-
-    try {
-      const res = await fetch(url, { headers: getCgHeaders() });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (!json || !Array.isArray(json.prices) || json.prices.length < 2) {
-        throw new Error('Insufficient market_chart points');
-      }
-      rawChart = json;
-      chartMode = 'LIVE_API';
+    const mainFetch = await fetchMarketChartCached(tokenObj.id, state.days);
+    const rawChart = mainFetch.raw;
+    const chartMode = mainFetch.isLive ? 'LIVE_API' : 'SNAPSHOT';
+    if (mainFetch.isLive) {
       setStatus(
         state.lang === 'vi'
           ? `Đã nạp dữ liệu live CoinGecko cho ${tokenObj.name} (${tokenObj.symbol}) khung ${state.days}D.`
           : `Loaded live CoinGecko market_chart for ${tokenObj.name} (${tokenObj.symbol}) [${state.days}D].`
       );
-    } catch (_) {
-      rawChart = DP.generateFallbackMarketChart(tokenObj.id, state.days);
-      chartMode = 'SNAPSHOT';
+    } else {
       setStatus(
         state.lang === 'vi'
           ? `Đang dùng snapshot dự phòng (${DP.FALLBACK_SNAPSHOT_TIMESTAMP}) do giới hạn mạng/rate-limit CoinGecko.`
@@ -341,17 +359,27 @@
       matrix: state.matrix
     });
 
-    // Compute Cross-Token Pearson Correlation & Alpha vs SOL + Live DEX Reserve
+    // Compute Cross-Token Pearson Correlation & Alpha vs SOL using cached live /market_chart series
     const benchIds = ['solana', 'jupiter-exchange-solana', 'raydium', 'pyth-network', 'dogwifcoin'];
     if (!benchIds.includes(tokenObj.id)) benchIds.push(tokenObj.id);
+    const benchResults = await Promise.all(
+      benchIds.map(async (cid) => {
+        const fetched = cid === tokenObj.id ? mainFetch : await fetchMarketChartCached(cid, state.days);
+        return { cid, fetched };
+      })
+    );
     const seriesBySymbol = {};
-    benchIds.forEach((cid) => {
+    let liveBench = 0;
+    benchResults.forEach(({ cid, fetched }) => {
       const tokMeta = DP.findTokenById(cid) || (cid === tokenObj.id ? tokenObj : { symbol: cid.toUpperCase().slice(0, 6) });
-      const raw = cid === tokenObj.id ? rawChart : DP.generateFallbackMarketChart(cid, state.days);
-      const parsed = DP.parseMarketChart(raw);
+      if (fetched.isLive) liveBench += 1;
+      const parsed = DP.parseMarketChart(fetched.raw);
       seriesBySymbol[tokMeta.symbol] = parsed.map((p) => p.price);
     });
+    state.corrLiveCount = liveBench;
+    state.corrTotalCount = benchResults.length;
     state.corrResult = DP.computeCorrelationAndBeta(seriesBySymbol, 'SOL');
+    state.riskParity = DP.computeRiskParityWeights(state.corrResult);
 
     state.activeDexReserveUsd = null;
     if (tokenObj.mint) {
@@ -511,6 +539,40 @@
       dexLine.textContent = state.activeDexReserveUsd !== null
         ? `Active Token Onchain DEX Reserve (CoinGecko/GeckoTerminal): ${formatUsd(state.activeDexReserveUsd)} • Benchmark: SOL`
         : 'Quantifies independent alpha vs SOL beta across Solana ecosystem benchmarks.';
+    }
+
+    const corrBadge = document.getElementById('corrSourceBadge');
+    if (corrBadge) {
+      const liveN = state.corrLiveCount || 0;
+      const totN = state.corrTotalCount || 0;
+      if (liveN === totN && totN > 0) {
+        corrBadge.textContent = `LIVE COINGECKO (${liveN}/${totN})`;
+        corrBadge.className = 'badge badge-live';
+      } else if (liveN > 0) {
+        corrBadge.textContent = `MIXED LIVE/FALLBACK (${liveN}/${totN})`;
+        corrBadge.className = 'badge';
+      } else {
+        corrBadge.textContent = 'SNAPSHOT FALLBACK';
+        corrBadge.className = 'badge badge-fallback';
+      }
+    }
+
+    if (state.riskParity && Array.isArray(state.riskParity.weights) && state.riskParity.weights.length) {
+      const rpCard = document.createElement('div');
+      rpCard.className = 'risk-parity-card';
+      const head = document.createElement('div');
+      head.className = 'risk-parity-head';
+      head.innerHTML = `<span>Inverse-Volatility Risk-Parity Allocation</span><span>Weighted Ann. Vol: ${state.riskParity.avgWeightedVolPct}%</span>`;
+      const pills = document.createElement('div');
+      pills.className = 'risk-parity-pills';
+      state.riskParity.weights.forEach((w) => {
+        const pill = document.createElement('span');
+        pill.className = 'rp-pill';
+        pill.innerHTML = `<strong>${w.symbol}</strong> ${w.weightPct}% <small>(Vol ${w.volatilityPct}%)</small>`;
+        pills.appendChild(pill);
+      });
+      rpCard.append(head, pills);
+      alphaWrap.appendChild(rpCard);
     }
   }
 
@@ -690,6 +752,47 @@
       downloadBlob(`${state.activeToken.symbol.toLowerCase()}-${state.days}d-datapulse.svg`, svg, 'image/svg+xml');
       setStatus(`Downloaded ${state.activeToken.symbol} SVG chart.`);
     });
+
+    const pngBtn = document.getElementById('downloadPngBtn');
+    if (pngBtn) {
+      pngBtn.addEventListener('click', () => {
+        if (!state.chartAnalysis) return;
+        const svg = DP.renderDualChartSVG(state.chartAnalysis, {
+          symbol: state.activeToken.symbol,
+          days: state.days
+        });
+        const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1760;
+          canvas.height = 760;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#070b14';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((blob) => {
+            if (!blob) return;
+            const dlUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = dlUrl;
+            a.download = `${state.activeToken.symbol.toLowerCase()}-${state.days}d-datapulse.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
+            setStatus(`Exported high-res ${state.activeToken.symbol} PNG (1760x760).`);
+          }, 'image/png');
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          setStatus('PNG export failed in this browser; please use Download SVG.');
+        };
+        img.src = url;
+      });
+    }
 
     document.getElementById('copyEmbedBtn').addEventListener('click', () => {
       if (!state.chartAnalysis) return;

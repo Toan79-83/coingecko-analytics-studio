@@ -249,6 +249,13 @@ test('computeCorrelationAndBeta, heatmap SVG & X research thread generate ground
   assert.ok(corr.matrix[0][2] < 0, 'HEDGE should negatively correlate with SOL');
   const svg = DP.renderCorrelationHeatmapSVG(corr);
   assert.ok(svg.includes('<svg') && svg.includes('JUP') && svg.includes('HEDGE'));
+  assert.ok(corr.volatilitiesBySymbol && corr.volatilitiesBySymbol.SOL >= 0);
+
+  const rp = DP.computeRiskParityWeights(corr);
+  assert.strictEqual(rp.weights.length, 3);
+  const sumW = rp.weights.reduce((s, w) => s + w.weightPct, 0);
+  assert.ok(Math.abs(sumW - 100) < 0.5, `Risk parity weights must sum ~100, got ${sumW}`);
+  assert.ok(rp.weights[0].weightPct >= rp.weights[2].weightPct, 'Lower volatility assets should carry higher inverse-vol weight');
 
   const thread = DP.buildXResearchThread({
     token: DP.findTokenById('jupiter-exchange-solana'),

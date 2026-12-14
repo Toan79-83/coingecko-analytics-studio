@@ -1445,6 +1445,7 @@
     );
     const returnsBySymbol = {};
     const totalReturns = {};
+    const volatilitiesBySymbol = {};
     for (const sym of symbols) {
       const prices = seriesBySymbol[sym];
       const rets = [];
@@ -1454,6 +1455,11 @@
         rets.push(prev > 0 ? (cur - prev) / prev : 0);
       }
       returnsBySymbol[sym] = rets;
+      const meanR = rets.length ? rets.reduce((a, b) => a + b, 0) / rets.length : 0;
+      const varianceR = rets.length > 1
+        ? rets.reduce((s, r) => s + Math.pow(r - meanR, 2), 0) / (rets.length - 1)
+        : 0;
+      volatilitiesBySymbol[sym] = Number((Math.sqrt(Math.max(varianceR, 0)) * Math.sqrt(365) * 100).toFixed(2));
       const p0 = Number(prices[0]);
       const pN = Number(prices[prices.length - 1]);
       totalReturns[sym] = p0 > 0 ? ((pN - p0) / p0) * 100 : 0;
@@ -1497,12 +1503,65 @@
         totalReturnPct: tot,
         betaToBenchmark: beta,
         corrToBenchmark: corrToBench,
+        volatilityPct: volatilitiesBySymbol[sym],
         alphaPct,
         regime
       };
     }).sort((a, b) => b.alphaPct - a.alphaPct);
 
-    return { benchmarkSymbol: benchSym, symbols, matrix, alphaLeaderboard };
+    return { benchmarkSymbol: benchSym, symbols, matrix, volatilitiesBySymbol, alphaLeaderboard };
+  }
+
+  /**
+   * Compute inverse-volatility risk-parity portfolio weights from correlation matrix & volatilities.
+   */
+  function computeRiskParityWeights(corrResult, volatilityBySymbol) {
+    const syms = (corrResult && Array.isArray(corrResult.symbols)) ? corrResult.symbols : [];
+    if (!syms.length) return { weights: [], totalWeightPct: 0 };
+
+    const leaderboard = (corrResult && Array.isArray(corrResult.alphaLeaderboard)) ? corrResult.alphaLeaderboard : [];
+    const bySym = new Map(leaderboard.map((row) => [row.symbol, row]));
+    const volMap = volatilityBySymbol || (corrResult && corrResult.volatilitiesBySymbol) || {};
+
+    const raw = syms.map((sym) => {
+      const row = bySym.get(sym) || {};
+      const vRaw = Number(volMap[sym] ?? row.volatilityPct);
+      const volPct = Number.isFinite(vRaw) && vRaw > 0
+        ? vRaw
+        : Number(Math.max(10, Math.abs(row.betaToBenchmark || 1) * 35).toFixed(2));
+      const invVol = 1 / Math.max(volPct, 1);
+      return {
+        symbol: sym,
+        volatilityPct: Number(volPct.toFixed(2)),
+        corrToBenchmark: Number(row.corrToBenchmark ?? 1),
+        alphaPct: Number(row.alphaPct ?? 0),
+        invVol
+      };
+    });
+
+    const sumInv = raw.reduce((s, r) => s + r.invVol, 0) || 1;
+    let allocated = 0;
+    const weights = raw.map((r, idx) => {
+      let pct = idx === raw.length - 1
+        ? Number((100 - allocated).toFixed(1))
+        : Number(((r.invVol / sumInv) * 100).toFixed(1));
+      if (idx < raw.length - 1) allocated += pct;
+      pct = Math.max(0, pct);
+      let role = 'BALANCED_SATELLITE';
+      if (r.symbol === (corrResult && corrResult.benchmarkSymbol)) role = 'BENCHMARK_ANCHOR';
+      else if (r.corrToBenchmark < 0.35) role = 'DECORRELATED_HEDGE';
+      else if (r.alphaPct >= 3) role = 'ALPHA_BOOSTER';
+      return {
+        symbol: r.symbol,
+        weightPct: pct,
+        volatilityPct: r.volatilityPct,
+        corrToBenchmark: r.corrToBenchmark,
+        role
+      };
+    }).sort((a, b) => b.weightPct - a.weightPct);
+
+    const avgWeightedVol = Number(weights.reduce((s, w) => s + (w.weightPct / 100) * w.volatilityPct, 0).toFixed(2));
+    return { weights, totalWeightPct: 100, avgWeightedVolPct: avgWeightedVol };
   }
 
   function renderCorrelationHeatmapSVG(corrResult, opts) {
@@ -1582,6 +1641,7 @@
     computeNarrativeRotation,
     generateResearchInsights,
     computeCorrelationAndBeta,
+    computeRiskParityWeights,
     renderCorrelationHeatmapSVG,
     buildXResearchThread,
     renderDualChartSVG,

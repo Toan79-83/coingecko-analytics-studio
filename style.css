@@ -525,3 +525,34 @@ code {
 @media (max-width: 560px) {
   .kpi-grid, .sector-cards { grid-template-columns: 1fr; }
 }
+
+.risk-parity-card {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(15, 23, 42, 0.65);
+}
+.risk-parity-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #38bdf8;
+  margin-bottom: 8px;
+}
+.risk-parity-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rp-pill {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 11px;
+  color: #e2e8f0;
+}
